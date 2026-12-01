@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym Plan">
+<meta name="theme-color" content="#b3202f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Gym Week Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one day per screen. Sticky day strip on top, big tap-to-tick set
+   circles in each exercise row, a fold-out how-to with a looping stick-figure clip,
+   rest timer docked at the bottom for the thumb. */
+:root {
+  --bg: #f3f1f1;
+  --surface: #ffffff;
+  --ink: #1d1a1b;
+  --muted: #6a6365;
+  --line: #e0dadb;
+  --accent: #b3202f;
+  --accent-ink: #ffffff;
+  --done: #23794d;
+  --warn-bg: #fdf0d9;
+  --warn-ink: #6b4a08;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Barlow", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151213;
+    --surface: #211d1e;
+    --ink: #f2eeee;
+    --muted: #a69d9f;
+    --line: #383233;
+    --accent: #e2495a;
+    --accent-ink: #1a0a0c;
+    --done: #4fbf85;
+    --warn-bg: #3a2c0c;
+    --warn-ink: #f3d590;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151213;
+  --surface: #211d1e;
+  --ink: #f2eeee;
+  --muted: #a69d9f;
+  --line: #383233;
+  --accent: #e2495a;
+  --accent-ink: #1a0a0c;
+  --done: #4fbf85;
+  --warn-bg: #3a2c0c;
+  --warn-ink: #f3d590;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.4;
+  padding-bottom: 96px;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.top {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px));
+}
+.offline-note { text-align: center; font-size: 13px; color: var(--muted); padding: 4px 0 0; }
+.days {
+  display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px;
+  max-width: 560px; margin: 0 auto;
+}
+.day-btn {
+  border: 1px solid var(--line); background: var(--surface);
+  border-radius: 10px; padding: 9px 0 7px; min-height: 48px;
+  font-family: var(--font-display); font-weight: 600; font-size: 16px;
+  letter-spacing: .03em; text-transform: uppercase;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.day-btn .pip { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.day-btn.today .pip { background: var(--accent); }
+.day-btn[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.day-btn[aria-selected="true"].today .pip { background: var(--bg); }
+
+main { max-width: 560px; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 14px; }
+
+.head { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-size: 14px; color: var(--muted); font-weight: 500; }
+h1 {
+  margin: 0; font-family: var(--font-display); font-weight: 700;
+  font-size: 38px; line-height: 1; text-transform: uppercase; letter-spacing: .01em;
+  text-wrap: balance;
+}
+.sub { color: var(--muted); font-size: 16px; }
+
+.progress { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--done); border-radius: 4px; transition: width .2s; }
+
+.phase { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.phase button {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 10px;
+  min-height: 46px; font-weight: 600; font-size: 15px;
+}
+.phase button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.note {
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-radius: 12px; padding: 12px 14px; font-size: 15.5px;
+}
+.note b { font-weight: 600; }
+
+.list { display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.ex {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.ex.complete { border-color: var(--done); }
+.ex-top { display: flex; gap: 12px; align-items: baseline; }
+.num {
+  font-family: var(--font-display); font-weight: 700; font-size: 22px; color: var(--muted);
+  min-width: 18px; font-variant-numeric: tabular-nums;
+}
+.ex.complete .num { color: var(--done); }
+.ex-name { font-weight: 600; font-size: 19px; line-height: 1.2; flex: 1; }
+.dose {
+  font-family: var(--font-display); font-weight: 700; font-size: 22px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cue { color: var(--muted); font-size: 15.5px; }
+.elbow { font-size: 14.5px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 8px; padding: 6px 10px; align-self: flex-start; }
+.dots { display: flex; flex-wrap: wrap; gap: 10px; }
+.dot {
+  width: 52px; height: 52px; border-radius: 50%;
+  border: 2px solid var(--line); background: transparent;
+  font-family: var(--font-display); font-weight: 700; font-size: 20px; color: var(--muted);
+  display: grid; place-items: center;
+}
+.dot.wide { width: auto; border-radius: 26px; padding: 0 20px; font-family: var(--font-body); font-size: 16px; font-weight: 600; }
+.dot[aria-pressed="true"] { background: var(--done); border-color: var(--done); color: var(--bg); }
+
+.how-btn {
+  align-self: stretch; min-height: 46px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg);
+  font-weight: 600; font-size: 15.5px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+}
+.how-btn .chev { font-family: var(--font-display); font-size: 20px; color: var(--muted); }
+.how-btn[aria-expanded="true"] { border-color: var(--ink); }
+.how { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.clip { background: var(--bg); border-radius: 12px; padding: 6px; }
+.clip canvas { display: block; width: 100%; max-width: 360px; margin: 0 auto; aspect-ratio: 240 / 150; }
+.clip-cap { text-align: center; font-size: 13px; color: var(--muted); padding: 2px 0 4px; }
+.how h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.how p { margin: 0; font-size: 16px; }
+.how ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+.voice-btn {
+  min-height: 48px; border-radius: 10px; border: none;
+  background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 16px;
+}
+.voice-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.speaking { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 6px; outline: 2px solid var(--accent); outline-offset: 2px; }
+.avoid { background: var(--warn-bg); color: var(--warn-ink); border-radius: 10px; padding: 10px 12px; font-size: 15.5px; }
+.avoid b { font-weight: 600; }
+.video {
+  display: flex; align-items: center; justify-content: center; min-height: 46px;
+  border-radius: 10px; border: 1px solid var(--accent); color: var(--accent);
+  font-weight: 600; font-size: 15.5px; text-decoration: none; padding: 0 12px; text-align: center;
+}
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.tile b { display: block; font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 14px; color: var(--muted); }
+.menu { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 4px; }
+.menu.today { border-color: var(--accent); }
+.menu h2 { margin: 0 0 6px; font-family: var(--font-display); font-weight: 700; font-size: 24px; text-transform: uppercase; letter-spacing: .02em; }
+.menu h2 small { font-family: var(--font-body); font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: .04em; margin-left: 6px; }
+.meal { display: grid; grid-template-columns: 86px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 16px; }
+.meal .when { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding-top: 3px; }
+.meal.main .what { font-weight: 500; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+.ptable td { padding: 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.ptable td:last-child { text-align: right; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 10px; }
+.ptable td small { color: var(--muted); font-size: 14px; }
+.sec-title { margin: 6px 0 -4px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+.info { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.info h2 { margin: 0 0 8px; font-family: var(--font-display); font-weight: 700; font-size: 22px; text-transform: uppercase; letter-spacing: .02em; }
+.info ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+.timer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.timer-in { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+.clock {
+  font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1;
+  min-width: 84px; font-variant-numeric: tabular-nums;
+}
+.clock small { display: block; font-family: var(--font-body); font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: .02em; margin-bottom: 3px; }
+.timer.running .clock { color: var(--accent); }
+.timer.go .clock { color: var(--done); }
+.timer button {
+  flex: 1; min-height: 52px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); font-weight: 600; font-size: 16px;
+}
+.timer button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.timer button.stop { flex: 0 0 64px; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="days" role="tablist" aria-label="Day of the week" id="days"></div>
+</div>
+
+<main id="main"></main>
+
+<div class="timer" id="timer">
+  <div class="timer-in">
+    <div class="clock" aria-live="off"><small>REST</small><span id="clock">0:00</span></div>
+    <button class="primary" id="t60" type="button">Rest 60s</button>
+    <button id="t90" type="button">Rest 90s</button>
+    <button class="stop" id="tstop" type="button" aria-label="Stop timer">Stop</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* ---------- Stick-figure clips: two poses per exercise, side view ---------- */
+  var SEAT = [["thick", 70, 50, 70, 100], ["line", 70, 102, 104, 102], ["line", 86, 102, 86, 135]];
+  var INCLINE = [["thick", 66, 122, 122, 66], ["line", 74, 114, 74, 135], ["line", 100, 88, 100, 135]];
+  var ANIMS = {
+    squat: {
+      props: [["rect", 62, 104, 38, 6], ["line", 66, 110, 66, 135], ["line", 96, 110, 96, 135], ["faint", 123, 8, 123, 135]],
+      a: { sh: [124, 35], hip: [122, 73], knee: [125, 104], ankle: [125, 135], elbow: [133, 50], hand: [127, 37] },
+      b: { sh: [122, 66], hip: [104, 100], knee: [140, 105], ankle: [125, 135], elbow: [130, 80], hand: [124, 68] },
+      attach: { type: "bar", at: "sh", off: [-3, -2] }
+    },
+    hipthrust: {
+      props: [["rect", 38, 98, 30, 8], ["line", 42, 106, 42, 135], ["line", 64, 106, 64, 135]],
+      a: { sh: [72, 100], hip: [104, 122], knee: [134, 102], ankle: [140, 135], elbow: [86, 116], hand: [104, 114] },
+      b: { sh: [70, 98], hip: [106, 99], knee: [137, 100], ankle: [140, 135], elbow: [88, 102], hand: [106, 91] },
+      attach: { type: "bar", at: "hip", off: [0, -8] }
+    },
+    chestpress: {
+      props: SEAT,
+      a: { sh: [80, 60], hip: [82, 98], knee: [114, 98], ankle: [116, 135], elbow: [74, 80], hand: [96, 70] },
+      b: { sh: [80, 60], hip: [82, 98], knee: [114, 98], ankle: [116, 135], elbow: [102, 68], hand: [124, 66] },
+      attach: { type: "handle", at: "hand", off: [0, 0] }
+    },
+    shoulderpress: {
+      props: SEAT,
+      a: { sh: [80, 60], hip: [82, 98], knee: [114, 98], ankle: [116, 135], elbow: [92, 78], hand: [94, 56] },
+      b: { sh: [80, 60], hip: [82, 98], knee: [114, 98], ankle: [116, 135], elbow: [90, 40], hand: [92, 18] },
+      attach: { type: "handle", at: "hand", off: [0, 0] }
+    },
+    plank: {
+      props: [], foot: [1, 5],
+      a: { sh: [140, 104], hip: [102, 113], knee: [70, 122], ankle: [40, 130], elbow: [140, 133], hand: [162, 133] },
+      b: { sh: [140, 104], hip: [102, 115], knee: [70, 123], ankle: [40, 130], elbow: [140, 133], hand: [162, 133] }
+    },
+    splitsquat: {
+      props: [], foot2: [-2, 5],
+      a: { sh: [113, 37], hip: [112, 75], knee: [136, 104], ankle: [140, 135], knee2: [98, 106], ankle2: [80, 130], elbow: [118, 58], hand: [121, 80] },
+      b: { sh: [113, 60], hip: [112, 98], knee: [144, 102], ankle: [140, 135], knee2: [104, 126], ankle2: [80, 130], elbow: [118, 81], hand: [121, 103] },
+      attach: { type: "dbv", at: "hand", off: [0, 0] }
+    },
+    row: {
+      props: [],
+      a: { sh: [150, 54], hip: [100, 78], knee: [122, 106], ankle: [118, 135], elbow: [152, 76], hand: [152, 98] },
+      b: { sh: [150, 54], hip: [100, 78], knee: [122, 106], ankle: [118, 135], elbow: [130, 46], hand: [131, 68] },
+      attach: { type: "dbh", at: "hand", off: [0, 0] }
+    },
+    fly: {
+      props: INCLINE, foot: [-8, 0],
+      a: { sh: [112, 64], hip: [72, 104], knee: [56, 122], ankle: [40, 134], elbow: [114, 86], hand: [114, 108] },
+      b: { sh: [112, 64], hip: [72, 104], knee: [56, 122], ankle: [40, 134], elbow: [114, 72], hand: [118, 70] },
+      attach: { type: "dbh", at: "hand", off: [0, 0] }
+    },
+    bridge: {
+      props: [],
+      a: { sh: [60, 130], hip: [98, 129], knee: [126, 104], ankle: [140, 135], elbow: [80, 132], hand: [100, 133] },
+      b: { sh: [60, 130], hip: [96, 108], knee: [130, 100], ankle: [140, 135], elbow: [80, 132], hand: [100, 133] }
+    },
+    birddog: {
+      props: [], foot: [-8, 0], foot2: [-8, 0],
+      a: { sh: [142, 98], hip: [98, 98], knee: [98, 135], ankle: [68, 135], elbow: [142, 116], hand: [142, 135], knee2: [98, 135], ankle2: [68, 135], elbow2: [142, 116], hand2: [142, 135] },
+      b: { sh: [142, 98], hip: [98, 98], knee: [66, 99], ankle: [34, 98], elbow: [162, 97], hand: [184, 95], knee2: [98, 135], ankle2: [68, 135], elbow2: [142, 116], hand2: [142, 135] }
+    },
+    goblet: {
+      props: [],
+      a: { sh: [124, 35], hip: [122, 73], knee: [125, 104], ankle: [125, 135], elbow: [128, 58], hand: [142, 44] },
+      b: { sh: [124, 68], hip: [106, 104], knee: [142, 106], ankle: [125, 135], elbow: [128, 90], hand: [144, 78] },
+      attach: { type: "dbv", at: "hand", off: [0, 0] }
+    },
+    calf: {
+      props: [["rect", 112, 131, 26, 4]],
+      a: { sh: [120, 34], hip: [119, 70], knee: [120, 100], ankle: [118, 128], toe: [130, 131], elbow: [128, 48], hand: [123, 36] },
+      b: { sh: [120, 25], hip: [119, 61], knee: [120, 91], ankle: [119, 119], toe: [130, 131], elbow: [128, 39], hand: [123, 27] },
+      attach: { type: "bar", at: "sh", off: [-3, -2] }
+    },
+    medball: {
+      props: [],
+      a: { sh: [124, 35], hip: [122, 73], knee: [125, 104], ankle: [125, 135], elbow: [130, 56], hand: [136, 48] },
+      b: { sh: [124, 68], hip: [106, 104], knee: [142, 106], ankle: [125, 135], elbow: [130, 88], hand: [138, 81] },
+      attach: { type: "medball", at: "hand", off: [3, 0] }
+    },
+    pullapart: {
+      front: true, props: [],
+      a: { elbow: [134, 56], hand: [128, 58] },
+      b: { elbow: [158, 51], hand: [182, 50] }
+    },
+    hamcurl: {
+      props: [],
+      a: { sh: [55, 128], hip: [100, 113], knee: [135, 107], ankle: [165, 108], elbow: [75, 133], hand: [95, 134] },
+      b: { sh: [55, 128], hip: [102, 103], knee: [126, 84], ankle: [140, 108], elbow: [75, 133], hand: [95, 134] },
+      foot: [4, -8],
+      attach: { type: "swiss", at: "ankle", off: [4, 15] }
+    },
+    foamroll: {
+      props: [["circle", 145, 131, 6]],
+      a: { sh: [55, 100], hip: [85, 120], knee: [120, 123], ankle: [158, 125], elbow: [44, 118], hand: [38, 133] },
+      b: { sh: [69, 100], hip: [99, 120], knee: [134, 123], ankle: [172, 125], elbow: [48, 117], hand: [38, 133] },
+      foot: [3, -8]
+    },
+    deadbug: {
+      props: [], foot: [3, -9], foot2: [3, -9],
+      a: { sh: [70, 128], hip: [110, 128], elbow: [70, 107], hand: [70, 86], knee: [112, 98], ankle: [142, 98], elbow2: [70, 107], hand2: [70, 86], knee2: [112, 98], ankle2: [142, 98] },
+      b: { sh: [70, 128], hip: [110, 128], elbow: [50, 120], hand: [30, 124], knee: [140, 118], ankle: [170, 122], elbow2: [70, 107], hand2: [70, 86], knee2: [112, 98], ankle2: [142, 98] }
+    }
+  };
+
+  function lerpPose(a, b, t) {
+    var o = {};
+    for (var k in a) { o[k] = [a[k][0] + (b[k][0] - a[k][0]) * t, a[k][1] + (b[k][1] - a[k][1]) * t]; }
+    return o;
+  }
+  function seg(ctx, p, q) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+  function limb(ctx, pts) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  }
+
+  function drawClip(canvas, t) {
+    var spec = ANIMS[canvas.getAttribute("data-anim")];
+    if (!spec) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var w = Math.round(240 * dpr * 1.5), h = Math.round(150 * dpr * 1.5);
+    if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+    var ctx = canvas.getContext("2d");
+    var cs = getComputedStyle(document.documentElement);
+    var ink = cs.getPropertyValue("--ink").trim(), muted = cs.getPropertyValue("--muted").trim(),
+        line = cs.getPropertyValue("--line").trim(), accent = cs.getPropertyValue("--accent").trim();
+    ctx.setTransform(w / 240, 0, 0, h / 150, 0, 0);
+    ctx.clearRect(0, 0, 240, 150);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+
+    /* floor and equipment */
+    ctx.strokeStyle = line; ctx.lineWidth = 2; seg(ctx, [10, 137], [230, 137]);
+    spec.props.forEach(function (p) {
+      ctx.strokeStyle = muted; ctx.fillStyle = muted; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.75;
+      if (p[0] === "rect") { ctx.fillRect(p[1], p[2], p[3], p[4]); }
+      else if (p[0] === "circle") { ctx.beginPath(); ctx.arc(p[1], p[2], p[3], 0, Math.PI * 2); ctx.fill(); }
+      else {
+        if (p[0] === "thick") ctx.lineWidth = 6;
+        if (p[0] === "faint") { ctx.lineWidth = 1.5; ctx.globalAlpha = 0.4; }
+        seg(ctx, [p[1], p[2]], [p[3], p[4]]);
+      }
+      ctx.globalAlpha = 1;
+    });
+
+    var P = lerpPose(spec.a, spec.b, t);
+
+    /* front-view figure, arms mirrored left and right */
+    if (spec.front) {
+      function mx(p) { return [240 - p[0], p[1]]; }
+      ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 5;
+      limb(ctx, [[120, 90], [110, 135], [102, 136]]);
+      limb(ctx, [[120, 90], [130, 135], [138, 136]]);
+      seg(ctx, [120, 44], [120, 90]);
+      seg(ctx, [104, 50], [136, 50]);
+      ctx.beginPath(); ctx.arc(120, 31, 9, 0, Math.PI * 2); ctx.fill();
+      limb(ctx, [[136, 50], P.elbow, P.hand]);
+      limb(ctx, [[104, 50], mx(P.elbow), mx(P.hand)]);
+      ctx.strokeStyle = accent; ctx.lineWidth = 3;
+      seg(ctx, mx(P.hand), P.hand);
+      return;
+    }
+
+    var foot = spec.foot || [10, 0], foot2 = spec.foot2 || foot;
+    ctx.lineWidth = 5;
+
+    /* far-side limbs */
+    ctx.strokeStyle = muted;
+    if (P.knee2) limb(ctx, [P.hip, P.knee2, P.ankle2, [P.ankle2[0] + foot2[0], P.ankle2[1] + foot2[1]]]);
+    if (P.elbow2) limb(ctx, [P.sh, P.elbow2, P.hand2]);
+
+    /* body */
+    ctx.strokeStyle = ink;
+    limb(ctx, [P.sh, P.hip, P.knee, P.ankle, P.toe || [P.ankle[0] + foot[0], P.ankle[1] + foot[1]]]);
+    var dx = P.sh[0] - P.hip[0], dy = P.sh[1] - P.hip[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var hx = P.sh[0] + dx / len * 14, hy = P.sh[1] + dy / len * 14;
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hx, hy, 8, 0, Math.PI * 2); ctx.fill();
+    limb(ctx, [P.sh, P.elbow, P.hand]);
+
+    /* weight or handle */
+    if (spec.attach) {
+      var at = P[spec.attach.at], x = at[0] + spec.attach.off[0], y = at[1] + spec.attach.off[1];
+      ctx.strokeStyle = accent; ctx.fillStyle = accent;
+      if (spec.attach.type === "bar") { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }
+      else if (spec.attach.type === "medball") { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); }
+      else if (spec.attach.type === "swiss") {
+        ctx.strokeStyle = muted; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.stroke();
+      }
+      else {
+        ctx.lineWidth = spec.attach.type === "handle" ? 4 : 7;
+        if (spec.attach.type === "dbh") seg(ctx, [x - 7, y], [x + 7, y]);
+        else seg(ctx, [x, y - 7], [x, y + 7]);
+      }
+    }
+  }
+
+  var LABELS = {
+    squat: ["Sit back to the bench", "Drive up through the feet"],
+    hipthrust: ["Push hips up, squeeze", "Lower slowly"],
+    chestpress: ["Press forward, breathe out", "Return slowly"],
+    shoulderpress: ["Press up, breathe out", "Lower to ear level"],
+    plank: ["Hold: body in a straight line", "Keep breathing normally"],
+    splitsquat: ["Lower the back knee", "Push up through the front foot"],
+    row: ["Pull the dumbbells to your hips", "Lower until the arms are straight"],
+    fly: ["Lift arms out to the sides", "Lower slowly"],
+    bridge: ["Lift hips, squeeze", "Lower slowly"],
+    birddog: ["Reach arm and leg out", "Return, then switch sides"],
+    medball: ["Sit down between your heels", "Drive up, breathe out"],
+    calf: ["Rise onto your toes", "Lower slowly"],
+    deadbug: ["Lower opposite arm and leg", "Return, then switch sides"],
+    pullapart: ["Pull the band apart, squeeze", "Return slowly"],
+    hamcurl: ["Hips up, curl the ball in", "Roll the ball out slowly"],
+    foamroll: ["Roll slowly up the calf", "Roll slowly back"]
+  };
+  function drawLabel(canvas, phase) {
+    var lab = LABELS[canvas.getAttribute("data-anim")];
+    if (!lab) return;
+    var ctx = canvas.getContext("2d");
+    var cs = getComputedStyle(document.documentElement);
+    ctx.fillStyle = cs.getPropertyValue("--ink").trim();
+    ctx.font = "600 10.5px Barlow, Arial, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(lab[phase], 120, 148);
+  }
+
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function frame(ms) {
+    var cvs = document.querySelectorAll("canvas[data-anim]");
+    if (cvs.length) {
+      var t = still ? 1 : 0.5 - 0.5 * Math.cos(ms / 3200 * Math.PI * 2);
+      var phase = still ? 0 : (((ms / 3200) % 1) < 0.5 ? 0 : 1);
+      for (var i = 0; i < cvs.length; i++) { drawClip(cvs[i], t); drawLabel(cvs[i], phase); }
+    }
+    if (!still) requestAnimationFrame(frame);
+  }
+
+  /* ---------- Plan data ---------- */
+  var WARM = { name: "Warm-up", dose: "5 min", cue: "Easy bike or treadmill walk.", sets: 1, label: "Done" };
+  var STEPS = { name: "Daily steps", dose: "8–10k", cue: "Count everything: gym, walks, stairs.", sets: 1, label: "Done" };
+  var COOL = { name: "Foam roll + stretch", dose: "8 min", cue: "Roll calves, thighs and upper back, then stretch hips, hamstrings and chest.", sets: 1, label: "Done",
+    how: { anim: "foamroll", q: "foam roller calves quads upper back for beginners", cap: "Calves: roll slowly from ankle to just below the knee.",
+      setup: "Foam roller and a mat. Position changes per area: sitting for calves, lying face down for thighs, lying face up for the upper back. Roll each area slowly for 30–60 seconds, then do the stretches.",
+      steps: ["Calves: sit with the roller under your calves, hands on the floor behind you, lift the hips and roll.",
+              "Front of thighs: lie face down on your forearms with the roller under the thighs, roll from hip to just above the knee.",
+              "Upper back: lie face up with the roller across your upper back, hands behind the head, hips lifted, roll a short distance.",
+              "Stretch hamstrings, hip flexors, chest and calves, 20–30 seconds each, no bouncing.",
+              "Right forearm: arm straight, palm down, gently bend the wrist down with the other hand."],
+      avoid: "Rolling over the lower back, the knee joint or the sore elbow. If leaning on your hands bothers the elbow, roll one calf at a time with less weight on the hands." } };
+
+  var HIPTHRUST = { name: "Smith hip thrust", type: "leg", cue: "Shoulders on the bench, pad under the bar. Squeeze at the top.",
+    how: { anim: "hipthrust", q: "smith machine hip thrust form",
+      setup: "Position: sitting on the floor, face up, with your back to the bench. Rest your upper back against the long side of the bench. Set the Smith bar low, with a pad or folded mat across your hips. Feet flat, knees bent.",
+      steps: ["Rest your hands on the bar just to steady it. No hard grip.",
+              "Push through your heels and lift the hips until the body is flat from shoulders to knees.",
+              "Squeeze the glutes for 1 second.",
+              "Lower slowly until the hips are just above the floor."],
+      avoid: "Arching the lower back at the top. Keep the chin tucked and the ribs down." } };
+  var CHEST = { name: "Chest press machine", type: "upper", cue: "Light. Stop just short of locking the elbows.",
+    how: { anim: "chestpress", q: "seated chest press machine form",
+      setup: "Position: sitting upright on the machine, facing out, back against the pad. Adjust the seat so the handles line up with the middle of your chest. Head against the pad, feet flat on the floor.",
+      steps: ["Hold the handles with a loose grip and straight wrists.",
+              "Press forward smoothly while breathing out.",
+              "Stop just short of locking the elbows.",
+              "Return over 2–3 seconds until your hands are level with your chest."],
+      avoid: "Squeezing the handles hard or letting the wrists bend back. Both load the sore elbow." } };
+  var ROW = { name: "Bent-over dumbbell row", type: "upper", cue: "Hinge forward with a flat back, pull the dumbbells to your hips.", elbow: "Right arm 4–6 kg · palms in · straps if grip hurts",
+    how: { anim: "row", q: "dumbbell bent over row form", url: "https://www.youtube.com/watch?v=c-gt-zzoa_A", cap: "Side view: hips back, flat back, pull to the hips.",
+      setup: "Position: standing, bent forward at the hips, facing the floor (no bench). Feet hip-width apart, a dumbbell in each hand, palms facing each other. Soften the knees and push the hips back until your chest leans forward about 30–45° from the floor. Back flat, arms hanging straight down.",
+      steps: ["Brace your stomach. Keep the back flat and the neck in line with the spine.",
+              "Pull the dumbbells up toward your hips, elbows close to your body.",
+              "Squeeze the shoulder blades together for 1 second.",
+              "Lower slowly until the arms are straight, keeping the same hinge."],
+      avoid: "Rounding the lower back, standing up as you pull, or jerking the weights. If your lower back tires, rest one hand on the bench and row one arm at a time." } };
+
+  var PULLAPART = { name: "Band pull-apart", dose: "3 × 15", cue: "Light flat band, palms up. Pull the hands apart to the sides.", elbow: "Palms up · loose hold",
+    how: { anim: "pullapart", q: "resistance band pull apart palms up form", cap: "Front view, slow loop.",
+      setup: "Position: standing upright, facing forward. Hold the flat band at shoulder height, arms straight out in front, hands shoulder-width apart, palms facing up.",
+      steps: ["Hold the band loosely. You can wrap it once around each hand instead of gripping.",
+              "Pull the hands apart out to the sides until the band touches your chest.",
+              "Squeeze the shoulder blades together for 1 second.",
+              "Let the band come back in slowly."],
+      avoid: "Shrugging or arching the back. If the band is too strong, hold it with your hands further apart." } };
+
+  var DAYS = [
+    { id: "mon", short: "Mon", long: "Monday", title: "Strength A", sub: "Legs + push", kind: "strength", items: [
+      WARM,
+      { name: "Smith squat to bench", type: "leg", cue: "Sit back until you touch the bench, then stand. Bar only in weeks 1–2.",
+        how: { anim: "squat", q: "smith machine box squat form",
+          setup: "Position: standing upright inside the Smith machine, facing away from the bench, which sits just behind you. Bar across the upper back, not the neck. Feet shoulder-width, a little ahead of the bar.",
+          steps: ["Tighten your stomach and rotate the bar to unhook it.",
+                  "Push the hips back and bend the knees until you lightly touch the bench.",
+                  "Drive through the whole foot to stand, breathing out on the way up.",
+                  "After the last rep, rotate the bar back onto the hooks."],
+          avoid: "Knees caving inward, or dropping your weight onto the bench." } },
+      HIPTHRUST, CHEST,
+      { name: "Shoulder press machine", type: "upper", cue: "Light. Use the handles that keep palms facing in.", elbow: "Palms in",
+        how: { anim: "shoulderpress", q: "seated shoulder press machine neutral grip form",
+          setup: "Position: sitting upright on the machine, facing out, back flat against the pad. Set the seat so the handles start at about ear level. Use the neutral handles, palms facing each other.",
+          steps: ["Back flat on the pad, stomach tight.",
+                  "Press up until the arms are almost straight.",
+                  "Lower slowly back to ear level."],
+          avoid: "Arching the lower back or shrugging the shoulders up. If the elbow hurts, lower the weight or skip this one." } },
+      PULLAPART,
+      { name: "Forearm plank", dose: "3 × 20–30s", cue: "Elbows under shoulders, body in a straight line.", sets: 3,
+        how: { anim: "plank", q: "forearm plank proper form", cap: "Side view. Hold this position.",
+          setup: "Position: face down on the mat, propped on your forearms, elbows directly under the shoulders, toes on the floor.",
+          steps: ["Step the feet back and straighten the legs.",
+                  "Squeeze the glutes and tighten the stomach so the body is one straight line.",
+                  "Look at the floor just ahead of your hands and breathe normally.",
+                  "Hold 20–30 seconds, rest, repeat."],
+          avoid: "Hips sagging or lifting high. Too hard? Keep the knees on the mat." } },
+      COOL, STEPS ] },
+    { id: "tue", short: "Tue", long: "Tuesday", title: "Steady cardio", sub: "35–40 min total", kind: "cardio", items: [
+      WARM,
+      { name: "Elliptical, bike or incline walk", dose: "30 min", cue: "Treadmill at 4–6% incline if walking. You can talk but not sing.", sets: 1, label: "Done", elbow: "Rest right hand lightly on handles",
+        how: { setup: "Pick one machine and stay on it for the full 30 minutes.",
+          steps: ["Treadmill: 5–6 km/h at 4–6% incline. Do not hold the rails.",
+                  "Elliptical: resistance where your legs work but your breathing stays steady.",
+                  "Bike: seat at hip height, a slight bend in the knee at the bottom of the stroke.",
+                  "Effort check: you can speak a full sentence but could not sing."],
+          avoid: "Starting too fast. The pace should feel the same in minute 25 as in minute 5." } },
+      { name: "Cool-down", dose: "5 min", cue: "Slow right down, then stretch.", sets: 1, label: "Done" },
+      STEPS ] },
+    { id: "wed", short: "Wed", long: "Wednesday", title: "Strength B", sub: "Legs + pull", kind: "strength", items: [
+      WARM,
+      { name: "Dumbbell split squat", type: "leg", perSide: true, cue: "A dumbbell in each hand, arms by your sides. Back knee toward the floor.",
+        how: { anim: "splitsquat", q: "dumbbell split squat form", url: "https://www.youtube.com/watch?v=zCsZwLeXrCg",
+          setup: "Position: standing upright, facing forward, a dumbbell in each hand with arms hanging by your sides, palms facing in. Take a long step forward so your feet are split front and back, about hip-width apart side to side. Start light: 4–6 kg in each hand.",
+          steps: ["Stay tall and lower straight down until the back knee is just above the floor.",
+                  "Keep most of your weight on the front heel; the back heel stays lifted.",
+                  "Push through the front foot to stand, breathing out.",
+                  "Finish all reps on one leg, then switch."],
+          avoid: "The front knee collapsing inward, leaning far forward, or the dumbbells swinging. If balance is shaky, do the first week without weights." } },
+      ROW,
+      { name: "Reverse fly", type: "upper", cue: "Lie face down on the incline bench, 2–4 kg. Lift out to the sides, slowly.", elbow: "Palms in",
+        how: { anim: "fly", q: "incline bench dumbbell reverse fly form", cap: "Side view: the arms lift out to the sides, toward you.",
+          setup: "Position: lying face down, with your chest and stomach on the incline bench set to about 45°. Your head is just above the top of the pad and your feet are on the floor behind. Let a light dumbbell hang from each hand, palms facing each other, elbows slightly bent.",
+          steps: ["Lift the arms out to the sides until they are level with the shoulders.",
+                  "Lead with the elbows and squeeze between the shoulder blades.",
+                  "Lower over 2–3 seconds."],
+          avoid: "Swinging the weights, or going heavier than 4 kg." } },
+      { name: "Glute bridge", type: "leg", cue: "On the mat, feet flat. Pause 1 second at the top.",
+        how: { anim: "bridge", q: "glute bridge proper form",
+          setup: "Position: lying face up (on your back) on the mat, knees bent, feet flat and hip-width apart, arms by your sides.",
+          steps: ["Press through the heels and lift the hips until the body is straight from shoulders to knees.",
+                  "Squeeze the glutes and pause for 1 second.",
+                  "Lower slowly, one second down."],
+          avoid: "Pushing through the toes or arching the lower back. Too easy? Hold a dumbbell on your hips." } },
+      { name: "Swiss ball hamstring curl", dose: "3 × 8–12", cue: "On your back, heels on the ball, hips up. Roll the ball in.",
+        how: { anim: "hamcurl", q: "swiss ball hamstring curl form",
+          setup: "Position: lying face up (on your back) on the mat, arms by your sides with palms down. Rest your heels on top of the Swiss ball, legs straight.",
+          steps: ["Lift the hips so the body is straight from shoulders to heels.",
+                  "Keeping the hips up, bend the knees and roll the ball toward you.",
+                  "Pause, then roll it back out slowly until the legs are straight.",
+                  "Lower the hips only after the last rep."],
+          avoid: "Hips dropping during the curl. Too hard? Just lift the hips with heels on the ball and hold for 20 seconds." } },
+      { name: "Bird-dog", dose: "3 × 10/side", cue: "Opposite arm and leg out, hips level. Slow.", sets: 3,
+        how: { anim: "birddog", q: "bird dog exercise proper form",
+          setup: "Position: on hands and knees on the mat, facing the floor. Hands under shoulders, knees under hips, back flat.",
+          steps: ["Tighten the stomach.",
+                  "Reach one arm forward and the opposite leg straight back, both level with the body.",
+                  "Hold 2 seconds without letting the hips tilt.",
+                  "Return and switch sides."],
+          avoid: "Rotating the hips or arching the back. If the right wrist or elbow complains, support yourself on a fist." } },
+      COOL, STEPS ] },
+    { id: "thu", short: "Thu", long: "Thursday", title: "Cardio", kind: "cardio", phased: true },
+    { id: "fri", short: "Fri", long: "Friday", title: "Strength C", sub: "Full body", kind: "strength", items: [
+      WARM,
+      { name: "Medicine ball squat", type: "leg", cue: "Hug the 6 kg ball to your chest. No gripping needed.", elbow: "Hugging the ball keeps the forearms relaxed",
+        how: { anim: "medball", q: "medicine ball squat hold at chest form",
+          setup: "Position: standing upright, facing forward. Hug the 6 kg medicine ball to the middle of your chest with both forearms. Feet a little wider than the shoulders, toes slightly out.",
+          steps: ["Keep the chest up and the ball pressed against you.",
+                  "Sit down between your heels until the thighs are about level with the floor.",
+                  "Drive up through the whole foot, breathing out.",
+                  "When 15 reps feel easy, move to the 10 kg ball."],
+          avoid: "Heels lifting or the chest dropping forward. Go only as deep as you can with a flat back." } },
+      HIPTHRUST, CHEST, ROW,
+      { name: "Smith calf raise", type: "leg", cue: "Balls of the feet on a plate. Up fast, down slow.",
+        how: { anim: "calf", q: "smith machine calf raise form",
+          setup: "Position: standing upright under the Smith bar. Put a weight plate flat on the floor and stand with the balls of your feet on it, heels hanging off, bar across the upper back.",
+          steps: ["Rise as high as you can onto your toes.",
+                  "Pause 1 second at the top.",
+                  "Lower over 2–3 seconds until the heels drop below the plate."],
+          avoid: "Bouncing, or bending the knees to help." } },
+      { name: "Dead bug", dose: "3 × 10/side", cue: "On your back, lower opposite arm and leg. Low back stays down.", sets: 3,
+        how: { anim: "deadbug", q: "dead bug exercise proper form",
+          setup: "Position: lying face up (on your back) on the mat. Arms straight up toward the ceiling, hips and knees bent to 90°.",
+          steps: ["Press the lower back gently into the mat.",
+                  "Slowly lower one arm overhead and straighten the opposite leg, both just above the floor.",
+                  "Return to the start and switch sides.",
+                  "Breathe out as the limbs go down."],
+          avoid: "The lower back lifting off the mat. If it does, don't lower the leg as far." } },
+      COOL, STEPS ] },
+    { id: "sat", short: "Sat", long: "Saturday", title: "Easy day", sub: "Keep it light", kind: "cardio", items: [
+      { name: "Walk or easy bike", dose: "45 min", cue: "Comfortable pace, outdoors if the weather is good.", sets: 1, label: "Done" },
+      STEPS ] },
+    { id: "sun", short: "Sun", long: "Sunday", title: "Rest", sub: "Recovery is part of the plan", kind: "rest", items: [
+      { name: "Weigh in", dose: "Weekly", cue: "Same time each week, before breakfast.", sets: 1, label: "Done" },
+      { name: "Waist measurement", dose: "Weekly", cue: "At navel height, relaxed.", sets: 1, label: "Done" },
+      STEPS ] }
+  ];
+
+  var THU = {
+    1: { title: "Steady cardio", sub: "35–40 min total", items: DAYS[1].items },
+    2: { title: "Bike intervals", sub: "About 35 min total", items: [
+      WARM,
+      { name: "Bike intervals", dose: "8 rounds", cue: "Each round: 1 minute hard, 2 minutes easy. Tick a circle per round.", sets: 8,
+        how: { setup: "Upright bike, seat at hip height. Use the bottom timer's 60s button for the hard minute.",
+          steps: ["Hard minute: raise the resistance until you are breathing heavily and can only say a few words.",
+                  "Easy 2 minutes: drop the resistance and pedal gently until your breathing settles.",
+                  "Repeat for 8 rounds.",
+                  "First time: 5 or 6 rounds is enough."],
+          avoid: "Sprinting flat out. Hard means about 8 out of 10 effort, the same in round 8 as in round 1." } },
+      { name: "Cool-down", dose: "5 min", cue: "Easy pedalling, then stretch.", sets: 1, label: "Done" },
+      STEPS ] }
+  };
+
+  var store = {
+    get: function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  var now = new Date();
+  var todayKey = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+  var todayIdx = (now.getDay() + 6) % 7;
+
+  var saved = store.get("gymplan-ticks");
+  var ticks = (saved && saved.date === todayKey && saved.done) ? saved.done : {};
+  var phase = store.get("gymplan-phase") === 2 ? 2 : 1;
+  var current = DAYS[todayIdx].id;
+  var open = {};
+
+  var daysEl = document.getElementById("days");
+  var mainEl = document.getElementById("main");
+
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+
+  function doseFor(it) {
+    if (it.dose) return it.dose;
+    var side = it.perSide ? "/leg" : "";
+    if (it.type === "leg") return (phase === 2 ? "3 × 8–12" : "3 × 12–15") + side;
+    return "3 × 12–15";
+  }
+
+  function viewOf(day) {
+    if (!day.phased) return day;
+    var t = THU[phase];
+    return { id: day.id, long: day.long, kind: day.kind, title: t.title, sub: t.sub, items: t.items };
+  }
+
+  function howHtml(it, key) {
+    var h = it.how, html = '<div class="how" id="how-' + key + '">';
+    if (h.anim) {
+      html += '<div class="clip"><canvas data-anim="' + h.anim + '" role="img" aria-label="Animation of ' + esc(it.name) + '"></canvas>' +
+        '<div class="clip-cap">' + esc(h.cap || "Side view, slow loop.") + '</div></div>';
+    }
+    if (canSpeak) {
+      var on = speaking === key;
+      html += '<button type="button" class="voice-btn" data-voice="' + key + '" aria-pressed="' + on + '">' +
+        (on ? "■ Stop voice guide" : "▶ Play voice guide") + '</button>';
+    }
+    html += '<div data-part="setup"><h3>Set up</h3><p>' + esc(h.setup) + '</p></div>';
+    html += '<div><h3>Do it</h3><ol>' + h.steps.map(function (s, i) { return '<li data-part="s' + i + '">' + esc(s) + "</li>"; }).join("") + '</ol></div>';
+    html += '<div class="avoid" data-part="avoid"><b>Watch for:</b> ' + esc(h.avoid) + '</div>';
+    if (h.url) {
+      html += '<a class="video" target="_blank" rel="noopener" href="' + esc(h.url) + '">Watch the demo video on YouTube</a>';
+    }
+    if (h.q) {
+      html += '<a class="video" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' +
+        encodeURIComponent(h.q) + '">' + (h.url ? "More demos on YouTube" : "Find video demos on YouTube") + '</a>';
+    }
+    return html + '</div>';
+  }
+
+  /* ---------- Voice guide (the phone's built-in speech) ---------- */
+  var canSpeak = typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined";
+  var speaking = null, speakPart = null, itemsByKey = {};
+
+  function pickVoice() {
+    var vs = []; try { vs = window.speechSynthesis.getVoices() || []; } catch (e) {}
+    var pref = ["en-IN", "en-GB", "en-AU", "en-US"];
+    for (var i = 0; i < pref.length; i++) {
+      for (var j = 0; j < vs.length; j++) if (vs[j].lang && vs[j].lang.replace("_", "-") === pref[i]) return vs[j];
+    }
+    for (var k = 0; k < vs.length; k++) if (vs[k].lang && vs[k].lang.indexOf("en") === 0) return vs[k];
+    return null;
+  }
+  function markPart(part) {
+    speakPart = part;
+    var box = document.getElementById("how-" + speaking);
+    var all = document.querySelectorAll(".speaking");
+    for (var i = 0; i < all.length; i++) all[i].classList.remove("speaking");
+    if (box && part) { var el = box.querySelector('[data-part="' + part + '"]'); if (el) el.classList.add("speaking"); }
+  }
+  function stopVoice() {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    speaking = null; speakPart = null;
+  }
+  function startVoice(key) {
+    var it = itemsByKey[key]; if (!it || !it.how) return;
+    stopVoice();
+    speaking = key;
+    var h = it.how, voice = pickVoice();
+    var parts = [["setup", it.name + ". Set up. " + h.setup]];
+    h.steps.forEach(function (s, i) { parts.push(["s" + i, "Step " + (i + 1) + ". " + s]); });
+    parts.push(["avoid", "Watch for. " + h.avoid]);
+    parts.forEach(function (p, i) {
+      var u = new SpeechSynthesisUtterance(p[1].replace(/·/g, ","));
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = "en-GB"; }
+      u.rate = 0.92;
+      u.onstart = function () { if (speaking === key) markPart(p[0]); };
+      if (i === parts.length - 1) u.onend = function () { if (speaking === key) { speaking = null; markPart(null); rerenderInPlace(); } };
+      try { window.speechSynthesis.speak(u); } catch (e) {}
+    });
+  }
+  if (canSpeak) { try { window.speechSynthesis.onvoiceschanged = function () {}; window.speechSynthesis.getVoices(); } catch (e) {} }
+
+  function renderTabs() {
+    var html = "";
+    DAYS.forEach(function (d, i) {
+      html += '<button type="button" role="tab" class="day-btn' + (i === todayIdx ? " today" : "") +
+        '" data-day="' + d.id + '" aria-selected="' + (d.id === current) + '">' + d.short +
+        '<span class="pip"></span></button>';
+    });
+    html += '<button type="button" role="tab" class="day-btn" data-day="diet" aria-selected="' + (current === "diet") + '">Diet<span class="pip"></span></button>';
+    html += '<button type="button" role="tab" class="day-btn" data-day="info" aria-selected="' + (current === "info") + '">Info<span class="pip"></span></button>';
+    daysEl.innerHTML = html;
+  }
+
+  function renderInfo() {
+    mainEl.innerHTML =
+      '<div class="head"><div class="eyebrow">Reference</div><h1>Rules of the plan</h1></div>' +
+      '<section class="info"><h2>Right elbow</h2><ul>' +
+        '<li>No kettlebell swings, slam-ball throws, heavy curls or hard gripping.</li>' +
+        '<li>Jump rope is off for now: too much impact on knees and ankles at this stage.</li>' +
+        '<li>Palms facing in or up. Avoid palm-down lifting.</li>' +
+        '<li>Discomfort up to 3 out of 10 is fine. Sharp pain: stop that exercise.</li>' +
+        '<li>Get the elbow assessed before raising upper-body loads.</li>' +
+        '<li>If a physio clears it: slow wrist lowering, 1–2 kg, 3 × 15 daily.</li></ul></section>' +
+      '<section class="info"><h2>Every rep</h2><ul>' +
+        '<li>Lift in about 1 second, lower in 2–3 seconds.</li>' +
+        '<li>Breathe out on the effort, in on the way back.</li>' +
+        '<li>Stop a set when your form changes, even if reps are left.</li></ul></section>' +
+      '<section class="info"><h2>Progression</h2><ul>' +
+        '<li>Weeks 1–2: light, 12–15 reps, learn the movements.</li>' +
+        '<li>Week 3 onward: legs at 8–12 reps, last 2 reps hard.</li>' +
+        '<li>Hit the top of the range on all 3 sets? Go up one weight step.</li>' +
+        '<li>Every 6th week: lighter week, about half the sets.</li>' +
+        '<li>Rest 60–90 seconds between sets.</li></ul></section>' +
+      '<section class="info"><h2>Food</h2><ul>' +
+        '<li>Full menu is under the Diet tab.</li>' +
+        '<li>Protein: about 110–120 g a day.</li>' +
+        '<li>Deficit: about 400–500 kcal a day.</li>' +
+        '<li>Target: about 0.5 kg lost per week.</li></ul></section>' +
+      '<section class="info"><h2>Tracking</h2><ul>' +
+        '<li>Note the weights you used after each session.</li>' +
+        '<li>Weigh in and measure your waist once a week.</li>' +
+        '<li>Ticks on this page reset each day.</li></ul></section>';
+  }
+
+  /* ---------- Diet: Indian vegetarian (dairy, no egg) ---------- */
+  var MENU = [
+    { b: "2 moong dal chilla stuffed with 50 g paneer, mint chutney.",
+      l: "Rajma 1½ katori, 1 cup cooked rice, salad, 1 katori curd.",
+      d: "Paneer bhurji (100 g paneer, 1 tsp oil), 1 phulka, cucumber-tomato salad." },
+    { b: "2 besan chilla with onion and tomato, 1 katori curd.",
+      l: "Chole 1½ katori, 2 phulka, salad, 1 katori curd.",
+      d: "Soya chunk curry (50 g dry chunks), 1 phulka, sautéed vegetables." },
+    { b: "2 idli, 1 large bowl sambar, 1 glass milk without sugar.",
+      l: "Dal tadka 1½ katori, bhindi or any dry sabzi, 2 phulka, curd.",
+      d: "Palak paneer (100 g paneer), 1 phulka, salad." },
+    { b: "Sprouted moong chaat with lemon, 200 g curd.",
+      l: "Lobia or kala chana curry 1½ katori, 1 cup cooked rice, salad, curd.",
+      d: "Tofu or paneer tikka (150 g tofu or 100 g paneer) with capsicum and onion, 1 bowl dal soup." },
+    { b: "2 moong dal chilla, 1 katori curd.",
+      l: "Mixed dal 1½ katori, lauki or tinda sabzi, 2 phulka, curd.",
+      d: "Soya keema with peas (50 g dry granules), 1 phulka, salad." },
+    { b: "Vegetable poha with peanuts, 1 glass milk without sugar.",
+      l: "Sambar 2 katori, 1 cup cooked rice, beans poriyal, curd.",
+      d: "Moong dal khichdi (more dal than rice), curd, salad." },
+    { b: "1 paneer paratha cooked with little oil, 1 katori curd.",
+      l: "Your choice. One relaxed meal a week: normal portion, no second helping.",
+      d: "Dal and vegetable soup, paneer salad (75 g paneer)." }
+  ];
+  var PROTEIN = [
+    ["Whey protein", "1 scoop", "22–25 g"],
+    ["Soya chunks", "50 g dry", "about 26 g"],
+    ["Hung curd / Greek yogurt", "200 g", "about 18 g"],
+    ["Paneer", "100 g", "about 18 g"],
+    ["Firm tofu", "100 g", "about 12 g"],
+    ["2 moong or besan chilla", "", "about 12 g"],
+    ["Rajma, chole, dal", "1 katori cooked", "7–9 g"],
+    ["Milk", "250 ml", "about 8 g"],
+    ["Curd", "200 g", "about 7 g"],
+    ["Roasted chana", "30 g", "about 6 g"]
+  ];
+
+  function renderDiet() {
+    function card(i, isToday) {
+      var m = MENU[i];
+      function row(when, what, main) { return '<div class="meal' + (main ? " main" : "") + '"><div class="when">' + when + '</div><div class="what">' + esc(what) + '</div></div>'; }
+      return '<section class="menu' + (isToday ? " today" : "") + '"><h2>' + DAYS[i].long + (isToday ? "<small>TODAY</small>" : "") + '</h2>' +
+        (isToday ? row("On waking", "Water. 5 soaked almonds and 2 walnuts. Tea or coffee without sugar.") : "") +
+        row("Breakfast", m.b, true) +
+        (isToday ? row("Mid-morning", "1 fruit (apple, orange, guava or papaya) and a glass of chaas.") : "") +
+        row("Lunch", m.l, true) +
+        (isToday ? row("Evening", "Whey protein in water, or 200 g hung curd. Add 30 g roasted chana if hungry.") : "") +
+        row("Dinner", m.d, true) + '</section>';
+    }
+    var rest = "";
+    for (var k = 1; k < 7; k++) rest += card((todayIdx + k) % 7, false);
+
+    mainEl.innerHTML =
+      '<div class="head"><div class="eyebrow">Indian vegetarian · dairy, no egg</div><h1>Diet plan</h1>' +
+      '<div class="sub">Built for fat loss while keeping muscle. Figures are estimates.</div></div>' +
+      '<div class="tiles">' +
+        '<div class="tile"><b>1,900–2,000</b><span>kcal a day, roughly</span></div>' +
+        '<div class="tile"><b>110–120 g</b><span>protein a day</span></div>' +
+        '<div class="tile"><b>3 litres</b><span>water a day</span></div>' +
+        '<div class="tile"><b>3–4 tsp</b><span>oil or ghee a day, total</span></div></div>' +
+      card(todayIdx, true) +
+      '<section class="info"><h2>Same every day</h2><ul>' +
+        '<li>On waking: water, 5 soaked almonds, 2 walnuts.</li>' +
+        '<li>Mid-morning: 1 fruit and a glass of chaas.</li>' +
+        '<li>Evening or after the gym: whey protein in water, or 200 g hung curd.</li>' +
+        '<li>Dinner at least 2 hours before bed.</li></ul></section>' +
+      '<div class="sec-title">Rest of the week</div>' + rest +
+      '<section class="info"><h2>Your plate</h2><ul>' +
+        '<li>Half: salad and cooked vegetables.</li>' +
+        '<li>A quarter: dal, paneer, soya, tofu or curd.</li>' +
+        '<li>A quarter: phulka or rice. Not both in one meal.</li>' +
+        '<li>Phulka dry, without ghee. 1 katori is about 150 ml.</li></ul></section>' +
+      '<section class="info"><h2>Protein per serving</h2><table class="ptable"><tbody>' +
+        PROTEIN.map(function (p) { return '<tr><td>' + p[0] + (p[1] ? ' <small>· ' + p[1] + '</small>' : '') + '</td><td>' + p[2] + '</td></tr>'; }).join("") +
+        '</tbody></table></section>' +
+      '<section class="info"><h2>Cut back on</h2><ul>' +
+        '<li>Sugar in tea and coffee, fruit juice, soft drinks.</li>' +
+        '<li>Fried snacks: samosa, pakora, namkeen, bhujia.</li>' +
+        '<li>Sweets and biscuits. Keep mithai for the one relaxed meal.</li>' +
+        '<li>Naan, puri and ghee-laden paratha.</li>' +
+        '<li>Second helpings of rice.</li></ul></section>' +
+      '<section class="info"><h2>Worth checking</h2><ul>' +
+        '<li>Vitamin B12 and vitamin D are often low on vegetarian diets. Ask your doctor for a blood test before taking supplements.</li>' +
+        '<li>Losing more than 1 kg a week? Add a phulka or a katori of dal.</li>' +
+        '<li>No change after 3 weeks? Remove one phulka or half a cup of rice a day.</li></ul></section>';
+  }
+
+  function renderDay() {
+    if (current === "info") { renderInfo(); return; }
+    if (current === "diet") { renderDiet(); return; }
+    var base = DAYS.filter(function (d) { return d.id === current; })[0];
+    var day = viewOf(base);
+    var isToday = DAYS[todayIdx].id === day.id;
+    var total = 0, done = 0, n = 0, list = "";
+
+    day.items.forEach(function (it, i) {
+      var sets = it.sets || 3;
+      var key = day.id + (base.phased ? phase : "") + "-" + i;
+      itemsByKey[key] = it;
+      var got = Math.min(ticks[key] || 0, sets);
+      total += sets; done += got;
+      var numbered = !it.label;
+      if (numbered) n++;
+      var dots = "";
+      for (var s = 1; s <= sets; s++) {
+        dots += '<button type="button" class="dot' + (it.label ? " wide" : "") + '" data-key="' + key + '" data-set="' + s +
+          '" aria-pressed="' + (s <= got) + '" aria-label="' + esc(it.name) + (it.label ? "" : ", set " + s) + '">' +
+          (it.label ? esc(it.label) : s) + '</button>';
+      }
+      var isOpen = !!open[key];
+      list += '<li class="ex' + (got === sets ? " complete" : "") + '">' +
+        '<div class="ex-top">' + (numbered ? '<span class="num">' + n + '</span>' : "") +
+        '<span class="ex-name">' + esc(it.name) + '</span><span class="dose">' + esc(doseFor(it)) + '</span></div>' +
+        '<div class="cue">' + esc(it.cue) + '</div>' +
+        (it.elbow ? '<div class="elbow">Elbow: ' + esc(it.elbow) + '</div>' : "") +
+        '<div class="dots">' + dots + '</div>' +
+        (it.how ? '<button type="button" class="how-btn" data-how="' + key + '" aria-expanded="' + isOpen + '" aria-controls="how-' + key + '">' +
+          '<span>' + (isOpen ? "Hide instructions" : (it.how.anim ? "How to do it, with clip" : "How to do it")) + '</span><span class="chev">' + (isOpen ? "–" : "+") + '</span></button>' +
+          (isOpen ? howHtml(it, key) : "") : "") +
+        '</li>';
+    });
+
+    var pct = total ? Math.round(done / total * 100) : 0;
+    mainEl.innerHTML =
+      '<div class="head"><div class="eyebrow">' + day.long + (isToday ? " · Today" : "") + '</div>' +
+      '<h1>' + esc(day.title) + '</h1><div class="sub">' + esc(day.sub) + '</div></div>' +
+      '<div class="progress"><div class="bar"><i style="width:' + pct + '%"></i></div><span>' + done + ' of ' + total + ' done</span></div>' +
+      '<div class="phase" role="group" aria-label="Training phase">' +
+        '<button type="button" data-phase="1" aria-pressed="' + (phase === 1) + '">Weeks 1–2</button>' +
+        '<button type="button" data-phase="2" aria-pressed="' + (phase === 2) + '">Week 3 onward</button></div>' +
+      (day.kind === "strength" ? '<div class="note"><b>Right elbow:</b> palms in or up, no hard gripping. Sharp pain means stop that exercise.</div>' : "") +
+      '<ul class="list">' + list + '</ul>';
+    if (still) frame(0);
+    if (speaking && speakPart) markPart(speakPart);
+  }
+
+  function rerenderInPlace() { var y = window.scrollY; renderDay(); window.scrollTo(0, y); }
+
+  daysEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-day]");
+    if (!b) return;
+    current = b.getAttribute("data-day");
+    if (speaking) stopVoice();
+    renderTabs(); renderDay();
+    window.scrollTo(0, 0);
+  });
+
+  mainEl.addEventListener("click", function (e) {
+    var p = e.target.closest("[data-phase]");
+    if (p) {
+      phase = Number(p.getAttribute("data-phase"));
+      store.set("gymplan-phase", phase);
+      renderDay();
+      return;
+    }
+    var vb = e.target.closest("[data-voice]");
+    if (vb) {
+      var vk = vb.getAttribute("data-voice");
+      if (speaking === vk) { stopVoice(); } else { startVoice(vk); }
+      rerenderInPlace();
+      return;
+    }
+    var hb = e.target.closest("[data-how]");
+    if (hb) {
+      var k = hb.getAttribute("data-how");
+      open[k] = !open[k];
+      if (!open[k] && speaking === k) stopVoice();
+      rerenderInPlace();
+      return;
+    }
+    var d = e.target.closest(".dot");
+    if (!d) return;
+    var key = d.getAttribute("data-key"), s = Number(d.getAttribute("data-set"));
+    ticks[key] = (ticks[key] === s) ? s - 1 : s;
+    store.set("gymplan-ticks", { date: todayKey, done: ticks });
+    rerenderInPlace();
+  });
+
+  /* ---------- Rest timer ---------- */
+  var timerEl = document.getElementById("timer"), clockEl = document.getElementById("clock");
+  var endAt = 0, tick = null;
+  function show(sec) { clockEl.textContent = Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2); }
+  function stop(finished) {
+    clearInterval(tick); tick = null; endAt = 0;
+    timerEl.classList.remove("running");
+    timerEl.classList.toggle("go", !!finished);
+    if (finished) { clockEl.textContent = "GO"; } else { show(0); }
+  }
+  function start(sec) {
+    clearInterval(tick);
+    endAt = Date.now() + sec * 1000;
+    timerEl.classList.remove("go"); timerEl.classList.add("running");
+    show(sec);
+    tick = setInterval(function () {
+      var left = Math.ceil((endAt - Date.now()) / 1000);
+      if (left <= 0) { stop(true); } else { show(left); }
+    }, 250);
+  }
+  document.getElementById("t60").addEventListener("click", function () { start(60); });
+  document.getElementById("t90").addEventListener("click", function () { start(90); });
+  document.getElementById("tstop").addEventListener("click", function () { stop(false); });
+
+  renderTabs(); renderDay();
+  if (!still) requestAnimationFrame(frame);
+})();
+</script>
+<script>
+(function () {
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+  function mark() {
+    var el = document.getElementById("netnote");
+    if (!el) {
+      el = document.createElement("div"); el.id = "netnote"; el.className = "offline-note";
+      document.querySelector(".top").appendChild(el);
+    }
+    el.textContent = navigator.onLine ? "" : "Offline: everything works except the YouTube buttons.";
+    el.style.display = navigator.onLine ? "none" : "block";
+  }
+  window.addEventListener("online", mark); window.addEventListener("offline", mark); mark();
+})();
+</script>
+</body>
+</html>
